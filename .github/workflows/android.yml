@@ -74,6 +74,14 @@ jobs:
         with:
           name: apk
           path: SuperstoreSA-demo.apk
+      - name: Print screenshots to the log
+        if: always()
+        run: |
+          for f in demo-screenshots/*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize 540x -strip -quality 80 /tmp/shot.jpg
+            echo "SCREENSHOT $(basename "$f" .png) $(base64 -w0 /tmp/shot.jpg)"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -103,6 +111,14 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: bash scripts/emulator-smoke.sh
+      - name: Print screenshots to the log
+        if: always()
+        run: |
+          for f in demo-screenshots/*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize 540x -strip -quality 80 /tmp/shot.jpg
+            echo "SCREENSHOT $(basename "$f" .png) $(base64 -w0 /tmp/shot.jpg)"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
