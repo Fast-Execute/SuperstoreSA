@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {createClient} from "@/lib/supabase/client";
 import {useCart} from "@/components/cart-provider";
+import {DEMO_MODE} from "@/lib/demo";
 
 type Product = { id:string; name:string; category:string; price:number; oldPrice?:number; badge?:string; image:string; stock?:number };
 
@@ -29,6 +30,7 @@ export default function Home(){
 
  const handleLogoTap=(event:React.MouseEvent)=>{
    event.preventDefault();
+   if(DEMO_MODE) return; // the demo app has no admin area
    setLogoTaps(n=>{
      const next=n+1;
      if(tapTimer.current)clearTimeout(tapTimer.current);
@@ -39,6 +41,7 @@ export default function Home(){
  };
 
  useEffect(()=>{
+   if(DEMO_MODE) return;
    let cancelled=false;
    const supabase=createClient();
    supabase
@@ -69,7 +72,7 @@ export default function Home(){
  const visible=useMemo(()=>products.filter(p=>(category==="All"||p.category===category)&&p.name.toLowerCase().includes(query.toLowerCase())),[category,query,products]);
 
  return <main>
-  <div className="announcement">🇿🇦 Built for South Africa · Online payment coming soon</div>
+  <div className="announcement">{DEMO_MODE?"Demo app · No real orders or payments":"🇿🇦 Built for South Africa · Online payment coming soon"}</div>
   <header className="header shell">
    <a className="logo" href="#" onClick={handleLogoTap} aria-label="SuperstoreSA logo"><span className="logoMark">S</span> SUPERSTORE<span className="logoSA">SA</span></a>
    <div className="search"><span>⌕</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search products..." aria-label="Search products"/></div>

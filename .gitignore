@@ -8,3 +8,11 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 .DS_Store
+.demo-build
+android/.gradle
+android/**/build
+android/app/src/main/assets/www
+*.apk
+*.keystore
+*.jks
+demo-screenshots

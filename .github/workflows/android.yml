@@ -1,0 +1,137 @@
+name: Android demo APK
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+      - name: Build the demo storefront
+        run: npm run build:demo
+      - name: Test the demo flow on a phone-sized screen
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+          node scripts/smoke-demo.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          store="$RUNNER_TEMP/signing.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$store"
+            pass="$KEYSTORE_PASSWORD"; alias="$KEY_ALIAS"; keypass="$KEY_PASSWORD"
+          else
+            echo "::warning::No signing secrets set. Using a one-off key, so a newer build cannot install over this one."
+            pass="$(openssl rand -hex 16)"; keypass="$pass"; alias=demo
+            echo "::add-mask::$pass"
+            keytool -genkeypair -keystore "$store" -storepass "$pass" -keypass "$keypass" -alias "$alias" \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SuperstoreSA Demo, C=ZA"
+          fi
+          {
+            echo "ANDROID_KEYSTORE_PATH=$store"
+            echo "ANDROID_KEYSTORE_PASSWORD=$pass"
+            echo "ANDROID_KEY_ALIAS=$alias"
+            echo "ANDROID_KEY_PASSWORD=$keypass"
+          } >> "$GITHUB_ENV"
+      - name: Build the APK
+        run: gradle -p android assembleRelease --no-daemon
+      - name: Check the APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk SuperstoreSA-demo.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose SuperstoreSA-demo.apk
+          unzip -l SuperstoreSA-demo.apk | grep -q "assets/www/_next/"
+          ls -lh SuperstoreSA-demo.apk
+          sha256sum SuperstoreSA-demo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: SuperstoreSA-demo.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-screenshots
+          path: demo-screenshots
+          if-no-files-found: ignore
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and open the app on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash scripts/emulator-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshots
+          path: demo-screenshots
+          if-no-files-found: ignore
+
+  publish:
+    # Publishes on main, or from a branch when the latest commit message contains [publish].
+    needs: [build, emulator]
+    if: github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[publish]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: Publish the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: demo-v0.1.0-build.${{ github.run_number }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Android demo of the SuperstoreSA storefront: browse, search, filter, cart and checkout.
+
+          **This is a demo.** It uses sample products. No order is placed, no payment is taken and checkout details are not sent anywhere.
+
+          **Install:** download `SuperstoreSA-demo.apk` on an Android 7.0 or newer phone, open it, and allow installs from your browser if asked. Product photos need an internet connection. If an older demo is already installed, remove it first.
+          NOTES
+          gh release create "$TAG" SuperstoreSA-demo.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "SuperstoreSA Android demo (build ${{ github.run_number }})" --notes-file notes.md --latest

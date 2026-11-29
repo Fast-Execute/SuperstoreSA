@@ -5,6 +5,7 @@ import {useRouter} from "next/navigation";
 import {useState} from "react";
 import {money,useCart} from "@/components/cart-provider";
 import {StoreHeader} from "@/components/store-header";
+import {DEMO_MODE} from "@/lib/demo";
 import {PROVINCES,validateCheckoutForm,type CheckoutFormErrors,type CheckoutFormValues} from "@/lib/checkout-validation";
 
 const EMPTY:CheckoutFormValues={name:"",phone:"",email:"",address:"",city:"",province:"",zip:""};
@@ -17,7 +18,7 @@ export default function CheckoutPage(){
   const [submitting,setSubmitting]=useState(false);
   const [serverError,setServerError]=useState("");
 
-  const demoItems=items.filter(i=>!i.live);
+  const demoItems=DEMO_MODE?[]:items.filter(i=>!i.live);
   const set=(field:keyof CheckoutFormValues)=>(event:React.ChangeEvent<HTMLInputElement|HTMLSelectElement>)=>{
     setForm(f=>({...f,[field]:event.target.value}));
     if(errors[field]) setErrors(e=>({...e,[field]:undefined}));
@@ -35,6 +36,19 @@ export default function CheckoutPage(){
       return;
     }
     setSubmitting(true);
+    if(DEMO_MODE){
+      // Showcase build: nothing leaves the device and no order is created.
+      try{
+        window.sessionStorage.setItem("superstoresa-last-order",JSON.stringify({
+          orderNumber:`DEMO-${Date.now().toString(36).toUpperCase()}`,
+          total:subtotal,
+          items:items.map(i=>({title:i.name,quantity:i.quantity,total:i.price*i.quantity}))
+        }));
+      }catch{/* confirmation page falls back to a generic message */}
+      clear();
+      router.push("/checkout/success");
+      return;
+    }
     try{
       const response=await fetch("/api/checkout",{
         method:"POST",
@@ -109,8 +123,8 @@ export default function CheckoutPage(){
           </div>}
           {serverError&&<div className="notice error" role="alert">{serverError}</div>}
 
-          <button type="submit" className="primaryButton block" disabled={submitting||demoItems.length>0}>{submitting?"Placing your order…":`Place order · ${money(subtotal)}`}</button>
-          <p className="muted small">No payment is taken on this page yet. Your order is saved as pending.</p>
+          <button type="submit" className="primaryButton block" disabled={submitting||demoItems.length>0}>{submitting?"Placing your order…":`${DEMO_MODE?"Place demo order":"Place order"} · ${money(subtotal)}`}</button>
+          <p className="muted small">{DEMO_MODE?"This is a demo. Your details are not sent or saved, and no order is placed.":"No payment is taken on this page yet. Your order is saved as pending."}</p>
         </form>
 
         <aside className="panel summary" aria-label="Order summary">
