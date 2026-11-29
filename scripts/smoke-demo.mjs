@@ -49,6 +49,7 @@ try {
 
   await page.locator("button.add").first().click();
   await page.getByRole("dialog").waitFor();
+  await page.waitForTimeout(600); // let the slide-in animation finish
   await shot("3-cart");
 
   await page.getByRole("dialog").getByRole("link", { name: "Checkout" }).click();

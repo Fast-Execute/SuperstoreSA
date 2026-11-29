@@ -69,6 +69,8 @@
   .summary{position:static}
 }
 @media(max-width:560px){
+  /* The logo already links home, so keep the cart and checkout header on one line. */
+  .header .secondary{display:none}
   .fieldRow{grid-template-columns:1fr}
   .panel{padding:20px}
   .cartLine{grid-template-columns:64px minmax(0,1fr)}
