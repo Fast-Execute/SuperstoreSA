@@ -43,6 +43,7 @@
 - [x] Order confirmation page (orders are saved as pending; no payment taken yet)
 - [x] Order endpoints locked to admins, and row level security enabled on order tables (migration 003)
 - [x] Unit tests for cart and checkout validation logic
+- [x] Android demo app (APK) of the storefront, tested on an emulator and published as a download
 - [x] Supabase project (SuperstoreSA) restored; catalogue, Alibaba and order migrations applied and RLS enabled on order tables (verified via migration list)
 
 ## Remaining
